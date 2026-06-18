@@ -1246,6 +1246,7 @@ name = "liteparse-pdfium"
 version = "1.2.0"
 dependencies = [
  "liteparse-pdfium-sys",
+ "serde",
 ]
 
 [[package]]

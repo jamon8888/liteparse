@@ -13,7 +13,7 @@ use crate::output::markdown;
 use crate::projection;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::render;
-use crate::types::{DocumentMetadata, ExtractedImage, OutlineTarget, Page, ParsedPage, PdfInput};
+use crate::types::{DocumentMetadata, ExtractedImage, FormField, OutlineTarget, Page, ParsedPage, PdfInput};
 use pdfium::Library;
 
 /// Result of parsing a document.
@@ -32,6 +32,9 @@ pub struct ParseResult {
     pub images: Vec<ExtractedImage>,
     /// Document-level metadata (title, author, dates, etc.).
     pub metadata: DocumentMetadata,
+    /// AcroForm fields extracted from the document. Empty when the document
+    /// has no form or `extract_form_fields` is disabled.
+    pub form_fields: Vec<FormField>,
 }
 
 /// Result of rendering a single page screenshot.
@@ -130,11 +133,16 @@ impl LiteParse {
         // concurrently with other `LiteParse` calls.
         let password = self.config.password.as_deref();
         let render_images = matches!(self.config.image_mode, crate::config::ImageMode::Embed);
-        let (pages, ocr_rendered, outline, images, metadata) = {
+        let (pages, ocr_rendered, outline, images, metadata, form_fields) = {
             let lib = Library::init();
             let document = extract::load_document_from_input(&lib, &validated_input, password)?;
             let outline = extract::extract_outline(&document);
             let metadata = extract::extract_document_metadata(&document);
+            let form_fields = if self.config.extract_form_fields {
+                extract::extract_form_fields(&document)
+            } else {
+                Vec::new()
+            };
             let (pages, images) = extract::extract_pages_and_images(
                 &document,
                 target_pages.as_deref(),
@@ -164,7 +172,7 @@ impl LiteParse {
                 Vec::new()
             };
             // `lib` is dropped here, releasing the PDFium lock.
-            (pages, rendered, outline, images, metadata)
+            (pages, rendered, outline, images, metadata, form_fields)
         };
         let mut pages = pages;
         let t1 = web_time::Instant::now();
@@ -252,6 +260,7 @@ impl LiteParse {
             outline,
             images,
             metadata,
+            form_fields,
         })
     }
 
@@ -282,6 +291,7 @@ impl LiteParse {
             outline,
             images: Vec::new(),
             metadata: DocumentMetadata::default(),
+            form_fields: Vec::new(),
         }
     }
 
@@ -368,6 +378,7 @@ mod tests {
             outline: vec![],
             images: vec![],
             metadata: DocumentMetadata::default(),
+            form_fields: vec![],
         };
         assert!(result.metadata.title.is_none());
         assert!(result.metadata.author.is_none());

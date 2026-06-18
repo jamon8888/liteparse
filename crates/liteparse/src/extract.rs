@@ -1,8 +1,8 @@
 use crate::error::LiteParseError;
 use crate::glyph_names::resolve_glyph_name;
 use crate::types::{
-    DocumentMetadata, ExtractedImage, GraphicPrimitive, ImageRef, OutlineTarget, Page as LitePage,
-    PdfInput, Rect, StructNode, TextItem,
+    DocumentMetadata, ExtractedImage, FormField as LiteFormField, GraphicPrimitive, ImageRef,
+    OutlineTarget, Page as LitePage, PdfInput, Rect, StructNode, TextItem,
 };
 use image::ImageEncoder;
 use pdfium::{
@@ -253,6 +253,28 @@ pub(crate) fn extract_document_metadata(document: &Document) -> DocumentMetadata
         creation_date: m.creation_date,
         mod_date: m.mod_date,
     }
+}
+
+pub(crate) fn extract_form_fields(document: &Document) -> Vec<LiteFormField> {
+    pdfium::form::extract_form_fields(document)
+        .into_iter()
+        .map(|f| LiteFormField {
+            name: f.name,
+            field_type: match f.field_type {
+                pdfium::FormFieldType::CheckBox => "checkbox",
+                pdfium::FormFieldType::RadioButton => "radio",
+                pdfium::FormFieldType::TextField => "text",
+                pdfium::FormFieldType::ComboBox => "combobox",
+                pdfium::FormFieldType::ListBox => "listbox",
+                pdfium::FormFieldType::PushButton => "pushbutton",
+                pdfium::FormFieldType::Signature => "signature",
+            }
+            .to_string(),
+            value: f.value,
+            default_value: f.default_value,
+            is_checked: f.is_checked,
+        })
+        .collect()
 }
 
 /// Walk the page's structure tree (tagged PDFs). Returns nodes in pre-order;

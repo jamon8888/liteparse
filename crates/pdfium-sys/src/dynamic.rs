@@ -295,6 +295,41 @@ pub struct PdfiumBindings {
         *mut FS_FLOAT,
     ) -> FPDF_BOOL,
 
+    // -- AcroForm --
+    pub FPDFDOC_GetFormHandle:
+        unsafe extern "C" fn(FPDF_DOCUMENT) -> FPDF_FORMHANDLE,
+    pub FPDFFormField_Count:
+        unsafe extern "C" fn(FPDF_FORMHANDLE) -> std::os::raw::c_int,
+    pub FPDFFormField_GetType:
+        unsafe extern "C" fn(FPDF_FORMHANDLE, std::os::raw::c_int) -> std::os::raw::c_int,
+    pub FPDFFormField_GetName: unsafe extern "C" fn(
+        FPDF_FORMHANDLE,
+        std::os::raw::c_int,
+        *mut u16,
+        std::os::raw::c_int,
+    ) -> std::os::raw::c_int,
+    pub FPDFFormField_GetValue: unsafe extern "C" fn(
+        FPDF_FORMHANDLE,
+        std::os::raw::c_int,
+        *mut u16,
+        std::os::raw::c_int,
+    ) -> std::os::raw::c_int,
+    pub FPDFFormField_GetDefaultValue: unsafe extern "C" fn(
+        FPDF_FORMHANDLE,
+        std::os::raw::c_int,
+        *mut u16,
+        std::os::raw::c_int,
+    ) -> std::os::raw::c_int,
+    pub FPDFFormField_IsChecked:
+        unsafe extern "C" fn(FPDF_FORMHANDLE, std::os::raw::c_int) -> std::os::raw::c_int,
+    pub FPDFFormField_GetRect: unsafe extern "C" fn(
+        FPDF_FORMHANDLE,
+        std::os::raw::c_int,
+        *mut FS_RECTF,
+    ) -> std::os::raw::c_int,
+    pub FPDFDOC_CloseFormHandle:
+        unsafe extern "C" fn(FPDF_FORMHANDLE),
+
     // -- Structure tree --
     pub FPDF_StructTree_GetForPage: unsafe extern "C" fn(FPDF_PAGE) -> FPDF_STRUCTTREE,
     pub FPDF_StructTree_Close: unsafe extern "C" fn(FPDF_STRUCTTREE),
@@ -429,6 +464,16 @@ impl PdfiumBindings {
             FPDFLink_GetQuadPoints: load_fn!(lib, "FPDFLink_GetQuadPoints"),
             FPDFDest_GetDestPageIndex: load_fn!(lib, "FPDFDest_GetDestPageIndex"),
             FPDFDest_GetLocationInPage: load_fn!(lib, "FPDFDest_GetLocationInPage"),
+
+            FPDFDOC_GetFormHandle: load_fn!(lib, "FPDFDOC_GetFormHandle"),
+            FPDFFormField_Count: load_fn!(lib, "FPDFFormField_Count"),
+            FPDFFormField_GetType: load_fn!(lib, "FPDFFormField_GetType"),
+            FPDFFormField_GetName: load_fn!(lib, "FPDFFormField_GetName"),
+            FPDFFormField_GetValue: load_fn!(lib, "FPDFFormField_GetValue"),
+            FPDFFormField_GetDefaultValue: load_fn!(lib, "FPDFFormField_GetDefaultValue"),
+            FPDFFormField_IsChecked: load_fn!(lib, "FPDFFormField_IsChecked"),
+            FPDFFormField_GetRect: load_fn!(lib, "FPDFFormField_GetRect"),
+            FPDFDOC_CloseFormHandle: load_fn!(lib, "FPDFDOC_CloseFormHandle"),
 
             FPDF_StructTree_GetForPage: load_fn!(lib, "FPDF_StructTree_GetForPage"),
             FPDF_StructTree_Close: load_fn!(lib, "FPDF_StructTree_Close"),

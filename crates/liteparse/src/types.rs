@@ -31,6 +31,19 @@ pub struct DocumentMetadata {
     pub mod_date: Option<String>,
 }
 
+/// An AcroForm field extracted from the PDF document.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FormField {
+    pub name: String,
+    pub field_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_checked: Option<bool>,
+}
+
 /// Represents a single text item extracted from a PDF page,
 /// including its content, position, size, rotation, and font metadata.
 #[derive(Debug, Clone, Default, Serialize)]
