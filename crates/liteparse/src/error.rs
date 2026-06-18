@@ -20,6 +20,12 @@ pub enum LiteParseError {
     #[error("conversion error: {0}")]
     Conversion(String),
 
+    #[error("extractor '{0}' failed: {1}")]
+    ExtractorFailed(String, String),
+
+    #[error("no extractor found for MIME type '{0}'")]
+    UnsupportedMime(String),
+
     #[error("invalid config: {0}")]
     Config(String),
 

@@ -64,6 +64,24 @@ pub enum TableDetectionMode {
     Auto,
 }
 
+/// Result from a document extractor. Unified output format regardless of
+/// which extractor produced it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExtractionResult {
+    /// Extracted text content.
+    pub text: String,
+    /// MIME type of the source document.
+    pub mime_type: String,
+    /// Which extractor produced this result.
+    pub source_extractor: String,
+    /// Document metadata (title, author, etc.) when available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<DocumentMetadata>,
+    /// Structured tables extracted from the document.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<StructuredTable>,
+}
+
 /// Document encryption and permission information.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SecurityInfo {
