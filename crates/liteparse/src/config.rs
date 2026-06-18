@@ -40,6 +40,8 @@ pub struct LiteParseConfig {
     pub extract_links: bool,
     /// Extract AcroForm fields from the document. Default on.
     pub extract_form_fields: bool,
+    /// Table detection strategy. Default: Auto.
+    pub table_detection_mode: crate::types::TableDetectionMode,
 }
 
 /// Image handling for the markdown emitter.
@@ -89,6 +91,7 @@ impl Default for LiteParseConfig {
             image_mode: ImageMode::Placeholder,
             extract_links: true,
             extract_form_fields: true,
+            table_detection_mode: crate::types::TableDetectionMode::Auto,
         }
     }
 }

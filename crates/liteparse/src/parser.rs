@@ -3,6 +3,7 @@ use crate::config::{LiteParseConfig, parse_target_pages};
 use crate::conversion;
 use crate::error::LiteParseError;
 use crate::extract;
+use crate::markdown_layout::extract_structured_tables;
 use crate::ocr::OcrEngine;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::ocr::http_simple::HttpOcrEngine;
@@ -13,7 +14,10 @@ use crate::output::markdown;
 use crate::projection;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::render;
-use crate::types::{DocumentMetadata, ExtractedImage, FormField, OutlineTarget, Page, ParsedPage, PdfInput};
+use crate::types::{
+    DocumentMetadata, ExtractedImage, FormField, OutlineTarget, Page, ParsedPage, PdfInput,
+    StructuredTable,
+};
 use pdfium::Library;
 
 /// Result of parsing a document.
@@ -35,6 +39,8 @@ pub struct ParseResult {
     /// AcroForm fields extracted from the document. Empty when the document
     /// has no form or `extract_form_fields` is disabled.
     pub form_fields: Vec<FormField>,
+    /// Structured tables extracted from the document with typed rows and headers.
+    pub structured_tables: Vec<StructuredTable>,
 }
 
 /// Result of rendering a single page screenshot.
@@ -235,6 +241,9 @@ impl LiteParse {
             t2.duration_since(t_ocr).as_secs_f64() * 1000.0
         ));
 
+        // Extract structured tables from parsed pages
+        let structured_tables = extract_structured_tables(&parsed_pages);
+
         let full_text = if self.config.output_format == crate::config::OutputFormat::Markdown {
             let md = markdown::format_markdown(&parsed_pages, &outline, self.config.image_mode);
             let t3 = web_time::Instant::now();
@@ -261,6 +270,7 @@ impl LiteParse {
             images,
             metadata,
             form_fields,
+            structured_tables,
         })
     }
 
@@ -274,6 +284,8 @@ impl LiteParse {
     /// own font-recovery pipeline) owns text extraction.
     pub fn parse_from_pages(&self, pages: Vec<Page>, outline: Vec<OutlineTarget>) -> ParseResult {
         let parsed_pages = projection::project_pages_to_grid(pages);
+
+        let structured_tables = extract_structured_tables(&parsed_pages);
 
         let full_text = if self.config.output_format == crate::config::OutputFormat::Markdown {
             markdown::format_markdown(&parsed_pages, &outline, self.config.image_mode)
@@ -292,6 +304,7 @@ impl LiteParse {
             images: Vec::new(),
             metadata: DocumentMetadata::default(),
             form_fields: Vec::new(),
+            structured_tables,
         }
     }
 
@@ -379,8 +392,23 @@ mod tests {
             images: vec![],
             metadata: DocumentMetadata::default(),
             form_fields: vec![],
+            structured_tables: vec![],
         };
         assert!(result.metadata.title.is_none());
         assert!(result.metadata.author.is_none());
+    }
+
+    #[test]
+    fn parse_result_includes_structured_tables() {
+        let result = ParseResult {
+            pages: vec![],
+            text: String::new(),
+            outline: vec![],
+            images: vec![],
+            metadata: DocumentMetadata::default(),
+            form_fields: vec![],
+            structured_tables: vec![],
+        };
+        assert!(result.structured_tables.is_empty());
     }
 }

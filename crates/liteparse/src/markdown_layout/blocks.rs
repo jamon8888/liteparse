@@ -55,6 +55,34 @@ pub enum Block {
     },
 }
 
+impl Block {
+    pub fn table_header(&self) -> Option<Vec<String>> {
+        match self {
+            Block::Table { header, .. } => header.clone(),
+            Block::GridFallback { .. } => None,
+            _ => None,
+        }
+    }
+
+    pub fn table_rows(&self) -> Vec<Vec<String>> {
+        match self {
+            Block::Table { rows, .. } => rows.clone(),
+            Block::GridFallback { lines } => lines.iter().map(|l| vec![l.clone()]).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn table_column_count(&self) -> usize {
+        match self {
+            Block::Table { rows, .. } => rows.first().map(|r| r.len()).unwrap_or(0),
+            Block::GridFallback { lines } => {
+                lines.first().map(|l| l.split('|').count()).unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+}
+
 /// Resolve a `ParaAccum` to a `Block::Paragraph`. When the paragraph was
 /// uniformly styled across all lines, return the raw text with block-level
 /// `bold`/`italic` flags set so the renderer wraps it once. Otherwise return

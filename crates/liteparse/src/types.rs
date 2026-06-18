@@ -44,6 +44,26 @@ pub struct FormField {
     pub is_checked: Option<bool>,
 }
 
+/// A structured table extracted from the document with typed rows and header.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StructuredTable {
+    pub page: usize,
+    pub header: Option<Vec<String>>,
+    pub rows: Vec<Vec<String>>,
+    pub column_count: usize,
+}
+
+/// Table detection strategy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TableDetectionMode {
+    /// Only geometric/positional algorithm (current behavior).
+    Geometric,
+    /// Use struct tree hints (Table/TH/TD tags) when available.
+    StructTree,
+    /// Best effort: struct tree first, fall back to geometric.
+    Auto,
+}
+
 /// Represents a single text item extracted from a PDF page,
 /// including its content, position, size, rotation, and font metadata.
 #[derive(Debug, Clone, Default, Serialize)]
