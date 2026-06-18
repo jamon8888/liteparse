@@ -49,11 +49,14 @@ impl<'lib> Document<'lib> {
     }
 
     pub fn metadata(&self) -> DocumentMetadata {
-        fn read_meta(doc: pdfium_sys::FPDF_DOCUMENT, key: &str) -> Option<String> {
+        fn read_meta(
+            doc: pdfium_sys::FPDF_DOCUMENT,
+            key: &std::ffi::CStr,
+        ) -> Option<String> {
             let needed = unsafe {
-                crate::ffi!(FPDF_GetMetaText(
+                ffi!(FPDF_GetMetaText(
                     doc,
-                    key.as_ptr() as *const std::os::raw::c_char,
+                    key.as_ptr(),
                     std::ptr::null_mut(),
                     0,
                 ))
@@ -64,9 +67,9 @@ impl<'lib> Document<'lib> {
             let byte_len = needed as usize;
             let mut buf: Vec<u16> = vec![0; byte_len / 2];
             let written = unsafe {
-                crate::ffi!(FPDF_GetMetaText(
+                ffi!(FPDF_GetMetaText(
                     doc,
-                    key.as_ptr() as *const std::os::raw::c_char,
+                    key.as_ptr(),
                     buf.as_mut_ptr(),
                     byte_len as std::os::raw::c_ulong,
                 ))
@@ -85,14 +88,14 @@ impl<'lib> Document<'lib> {
         }
 
         DocumentMetadata {
-            title: read_meta(self.handle, "Title"),
-            author: read_meta(self.handle, "Author"),
-            subject: read_meta(self.handle, "Subject"),
-            keywords: read_meta(self.handle, "Keywords"),
-            creator: read_meta(self.handle, "Creator"),
-            producer: read_meta(self.handle, "Producer"),
-            creation_date: read_meta(self.handle, "CreationDate"),
-            mod_date: read_meta(self.handle, "ModDate"),
+            title: read_meta(self.handle, c"Title"),
+            author: read_meta(self.handle, c"Author"),
+            subject: read_meta(self.handle, c"Subject"),
+            keywords: read_meta(self.handle, c"Keywords"),
+            creator: read_meta(self.handle, c"Creator"),
+            producer: read_meta(self.handle, c"Producer"),
+            creation_date: read_meta(self.handle, c"CreationDate"),
+            mod_date: read_meta(self.handle, c"ModDate"),
         }
     }
 
