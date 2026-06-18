@@ -295,11 +295,13 @@ pub struct PdfiumBindings {
         *mut FS_FLOAT,
     ) -> FPDF_BOOL,
 
+    // -- Security --
+    pub FPDF_GetSecurityHandlerRevision: unsafe extern "C" fn(FPDF_DOCUMENT) -> std::os::raw::c_int,
+    pub FPDF_GetDocPermissions: unsafe extern "C" fn(FPDF_DOCUMENT) -> std::os::raw::c_uint,
+
     // -- AcroForm --
-    pub FPDFDOC_GetFormHandle:
-        unsafe extern "C" fn(FPDF_DOCUMENT) -> FPDF_FORMHANDLE,
-    pub FPDFFormField_Count:
-        unsafe extern "C" fn(FPDF_FORMHANDLE) -> std::os::raw::c_int,
+    pub FPDFDOC_GetFormHandle: unsafe extern "C" fn(FPDF_DOCUMENT) -> FPDF_FORMHANDLE,
+    pub FPDFFormField_Count: unsafe extern "C" fn(FPDF_FORMHANDLE) -> std::os::raw::c_int,
     pub FPDFFormField_GetType:
         unsafe extern "C" fn(FPDF_FORMHANDLE, std::os::raw::c_int) -> std::os::raw::c_int,
     pub FPDFFormField_GetName: unsafe extern "C" fn(
@@ -327,8 +329,7 @@ pub struct PdfiumBindings {
         std::os::raw::c_int,
         *mut FS_RECTF,
     ) -> std::os::raw::c_int,
-    pub FPDFDOC_CloseFormHandle:
-        unsafe extern "C" fn(FPDF_FORMHANDLE),
+    pub FPDFDOC_CloseFormHandle: unsafe extern "C" fn(FPDF_FORMHANDLE),
 
     // -- Structure tree --
     pub FPDF_StructTree_GetForPage: unsafe extern "C" fn(FPDF_PAGE) -> FPDF_STRUCTTREE,
@@ -464,6 +465,9 @@ impl PdfiumBindings {
             FPDFLink_GetQuadPoints: load_fn!(lib, "FPDFLink_GetQuadPoints"),
             FPDFDest_GetDestPageIndex: load_fn!(lib, "FPDFDest_GetDestPageIndex"),
             FPDFDest_GetLocationInPage: load_fn!(lib, "FPDFDest_GetLocationInPage"),
+
+            FPDF_GetSecurityHandlerRevision: load_fn!(lib, "FPDF_GetSecurityHandlerRevision"),
+            FPDF_GetDocPermissions: load_fn!(lib, "FPDF_GetDocPermissions"),
 
             FPDFDOC_GetFormHandle: load_fn!(lib, "FPDFDOC_GetFormHandle"),
             FPDFFormField_Count: load_fn!(lib, "FPDFFormField_Count"),

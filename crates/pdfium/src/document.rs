@@ -30,6 +30,15 @@ pub struct OutlineEntry {
     pub y: Option<f32>,
 }
 
+/// Encryption and permission information from the PDF.
+#[derive(Debug, Clone, Default)]
+pub struct SecurityInfo {
+    pub handler_revision: i32,
+    pub permissions: u32,
+    pub is_encrypted: bool,
+    pub encryption_algorithm: Option<String>,
+}
+
 /// Document-level metadata from the PDF /Info dictionary.
 #[derive(Debug, Clone, Default)]
 pub struct DocumentMetadata {
@@ -49,18 +58,9 @@ impl<'lib> Document<'lib> {
     }
 
     pub fn metadata(&self) -> DocumentMetadata {
-        fn read_meta(
-            doc: pdfium_sys::FPDF_DOCUMENT,
-            key: &std::ffi::CStr,
-        ) -> Option<String> {
-            let needed = unsafe {
-                ffi!(FPDF_GetMetaText(
-                    doc,
-                    key.as_ptr(),
-                    std::ptr::null_mut(),
-                    0,
-                ))
-            };
+        fn read_meta(doc: pdfium_sys::FPDF_DOCUMENT, key: &std::ffi::CStr) -> Option<String> {
+            let needed =
+                unsafe { ffi!(FPDF_GetMetaText(doc, key.as_ptr(), std::ptr::null_mut(), 0,)) };
             if needed < 2 {
                 return None;
             }
@@ -96,6 +96,26 @@ impl<'lib> Document<'lib> {
             producer: read_meta(self.handle, c"Producer"),
             creation_date: read_meta(self.handle, c"CreationDate"),
             mod_date: read_meta(self.handle, c"ModDate"),
+        }
+    }
+
+    pub fn security_info(&self) -> SecurityInfo {
+        let handler_revision = unsafe { ffi!(FPDF_GetSecurityHandlerRevision(self.handle)) };
+        let permissions = unsafe { ffi!(FPDF_GetDocPermissions(self.handle)) };
+
+        let (is_encrypted, encryption_algorithm) = match handler_revision {
+            0 => (false, Some("None".to_string())),
+            2 => (true, Some("RC4".to_string())),
+            3 => (true, Some("AES-128".to_string())),
+            4 => (true, Some("AES-256".to_string())),
+            _ => (true, Some(format!("Unknown revision {}", handler_revision))),
+        };
+
+        SecurityInfo {
+            handler_revision,
+            permissions,
+            is_encrypted,
+            encryption_algorithm,
         }
     }
 

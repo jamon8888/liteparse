@@ -10,7 +10,7 @@ mod text_page;
 mod types;
 
 pub use bitmap::Bitmap;
-pub use document::{Document, DocumentMetadata, OutlineEntry};
+pub use document::{Document, DocumentMetadata, OutlineEntry, SecurityInfo};
 pub use error::PdfiumError;
 pub use font::{Font, FontType};
 pub use form::{FormField, FormFieldType};

@@ -16,7 +16,7 @@ use crate::projection;
 use crate::render;
 use crate::types::{
     DocumentMetadata, ExtractedImage, FormField, OutlineTarget, Page, ParsedPage, PdfInput,
-    StructuredTable,
+    SecurityInfo as LiteSecurityInfo, StructuredTable,
 };
 use pdfium::Library;
 
@@ -41,6 +41,8 @@ pub struct ParseResult {
     pub form_fields: Vec<FormField>,
     /// Structured tables extracted from the document with typed rows and headers.
     pub structured_tables: Vec<StructuredTable>,
+    /// Document encryption and permission information.
+    pub security: LiteSecurityInfo,
 }
 
 /// Result of rendering a single page screenshot.
@@ -139,7 +141,7 @@ impl LiteParse {
         // concurrently with other `LiteParse` calls.
         let password = self.config.password.as_deref();
         let render_images = matches!(self.config.image_mode, crate::config::ImageMode::Embed);
-        let (pages, ocr_rendered, outline, images, metadata, form_fields) = {
+        let (pages, ocr_rendered, outline, images, metadata, form_fields, security) = {
             let lib = Library::init();
             let document = extract::load_document_from_input(&lib, &validated_input, password)?;
             let outline = extract::extract_outline(&document);
@@ -148,6 +150,11 @@ impl LiteParse {
                 extract::extract_form_fields(&document)
             } else {
                 Vec::new()
+            };
+            let security = if self.config.extract_security_info {
+                extract::extract_security_info(&document)
+            } else {
+                LiteSecurityInfo::default()
             };
             let (pages, images) = extract::extract_pages_and_images(
                 &document,
@@ -178,7 +185,15 @@ impl LiteParse {
                 Vec::new()
             };
             // `lib` is dropped here, releasing the PDFium lock.
-            (pages, rendered, outline, images, metadata, form_fields)
+            (
+                pages,
+                rendered,
+                outline,
+                images,
+                metadata,
+                form_fields,
+                security,
+            )
         };
         let mut pages = pages;
         let t1 = web_time::Instant::now();
@@ -271,6 +286,7 @@ impl LiteParse {
             metadata,
             form_fields,
             structured_tables,
+            security,
         })
     }
 
@@ -305,6 +321,7 @@ impl LiteParse {
             metadata: DocumentMetadata::default(),
             form_fields: Vec::new(),
             structured_tables,
+            security: LiteSecurityInfo::default(),
         }
     }
 
@@ -393,6 +410,7 @@ mod tests {
             metadata: DocumentMetadata::default(),
             form_fields: vec![],
             structured_tables: vec![],
+            security: LiteSecurityInfo::default(),
         };
         assert!(result.metadata.title.is_none());
         assert!(result.metadata.author.is_none());
@@ -408,6 +426,7 @@ mod tests {
             metadata: DocumentMetadata::default(),
             form_fields: vec![],
             structured_tables: vec![],
+            security: LiteSecurityInfo::default(),
         };
         assert!(result.structured_tables.is_empty());
     }

@@ -42,6 +42,8 @@ pub struct LiteParseConfig {
     pub extract_form_fields: bool,
     /// Table detection strategy. Default: Auto.
     pub table_detection_mode: crate::types::TableDetectionMode,
+    /// Extract encryption and permission information from the document. Default on.
+    pub extract_security_info: bool,
 }
 
 /// Image handling for the markdown emitter.
@@ -92,6 +94,7 @@ impl Default for LiteParseConfig {
             extract_links: true,
             extract_form_fields: true,
             table_detection_mode: crate::types::TableDetectionMode::Auto,
+            extract_security_info: true,
         }
     }
 }

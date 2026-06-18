@@ -2,7 +2,8 @@ use crate::error::LiteParseError;
 use crate::glyph_names::resolve_glyph_name;
 use crate::types::{
     DocumentMetadata, ExtractedImage, FormField as LiteFormField, GraphicPrimitive, ImageRef,
-    OutlineTarget, Page as LitePage, PdfInput, Rect, StructNode, TextItem,
+    OutlineTarget, Page as LitePage, PdfInput, Rect, SecurityInfo as LiteSecurityInfo, StructNode,
+    TextItem,
 };
 use image::ImageEncoder;
 use pdfium::{
@@ -253,6 +254,11 @@ pub(crate) fn extract_document_metadata(document: &Document) -> DocumentMetadata
         creation_date: m.creation_date,
         mod_date: m.mod_date,
     }
+}
+
+pub(crate) fn extract_security_info(document: &Document) -> LiteSecurityInfo {
+    let info = document.security_info();
+    LiteSecurityInfo::from_pdfium(info)
 }
 
 pub(crate) fn extract_form_fields(document: &Document) -> Vec<LiteFormField> {
