@@ -1,7 +1,10 @@
+use crate::error::LiteParseError;
+use crate::types::ExtractionResult;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use crate::types::ExtractionResult;
-use crate::error::LiteParseError;
+
+mod pdfium_extractor;
+pub use pdfium_extractor::PdfiumExtractor;
 
 /// Trait that all document extractors must implement.
 /// Follows the same pattern as the existing OcrEngine trait.
@@ -15,7 +18,9 @@ pub trait DocumentExtractor: Send + Sync {
 
     /// Priority when multiple extractors support the same MIME type.
     /// Higher = preferred. PDFium=100 for application/pdf, extractous=10.
-    fn priority(&self) -> i32 { 0 }
+    fn priority(&self) -> i32 {
+        0
+    }
 
     /// Extract text and metadata from document bytes.
     fn extract(&self, content: &[u8], mime_type: &str) -> Result<ExtractionResult, LiteParseError>;
@@ -30,7 +35,9 @@ pub struct ExtractorRegistry {
 
 impl ExtractorRegistry {
     pub fn new() -> Self {
-        Self { by_mime: HashMap::new() }
+        Self {
+            by_mime: HashMap::new(),
+        }
     }
 
     /// Register an extractor. Its supported MIME types are added to the routing table.
@@ -62,21 +69,42 @@ impl ExtractorRegistry {
 mod tests {
     use super::*;
 
-    struct MockExtractor { name: &'static str, mimes: Vec<&'static str>, prio: i32 }
+    struct MockExtractor {
+        name: &'static str,
+        mimes: Vec<&'static str>,
+        prio: i32,
+    }
     impl DocumentExtractor for MockExtractor {
-        fn name(&self) -> &str { self.name }
-        fn supported_mime_types(&self) -> &[&str] { &self.mimes }
-        fn priority(&self) -> i32 { self.prio }
+        fn name(&self) -> &str {
+            self.name
+        }
+        fn supported_mime_types(&self) -> &[&str] {
+            &self.mimes
+        }
+        fn priority(&self) -> i32 {
+            self.prio
+        }
         fn extract(&self, _: &[u8], _: &str) -> Result<ExtractionResult, LiteParseError> {
-            Ok(ExtractionResult { source_extractor: self.name.into(), ..Default::default() })
+            Ok(ExtractionResult {
+                source_extractor: self.name.into(),
+                ..Default::default()
+            })
         }
     }
 
     #[test]
     fn registry_routes_by_mime() {
         let mut reg = ExtractorRegistry::new();
-        reg.register(Arc::new(MockExtractor { name: "a", mimes: vec!["application/pdf"], prio: 100 }));
-        reg.register(Arc::new(MockExtractor { name: "b", mimes: vec!["application/pdf"], prio: 10 }));
+        reg.register(Arc::new(MockExtractor {
+            name: "a",
+            mimes: vec!["application/pdf"],
+            prio: 100,
+        }));
+        reg.register(Arc::new(MockExtractor {
+            name: "b",
+            mimes: vec!["application/pdf"],
+            prio: 10,
+        }));
         let candidates = reg.resolve("application/pdf");
         assert_eq!(candidates.len(), 2);
         assert_eq!(candidates[0].name(), "a"); // highest priority first
