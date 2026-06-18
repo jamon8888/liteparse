@@ -9,7 +9,7 @@ mod text_page;
 mod types;
 
 pub use bitmap::Bitmap;
-pub use document::{Document, OutlineEntry};
+pub use document::{Document, DocumentMetadata, OutlineEntry};
 pub use error::PdfiumError;
 pub use font::{Font, FontType};
 pub use library::Library;

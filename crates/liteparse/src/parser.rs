@@ -13,7 +13,7 @@ use crate::output::markdown;
 use crate::projection;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::render;
-use crate::types::{ExtractedImage, OutlineTarget, Page, ParsedPage, PdfInput};
+use crate::types::{DocumentMetadata, ExtractedImage, OutlineTarget, Page, ParsedPage, PdfInput};
 use pdfium::Library;
 
 /// Result of parsing a document.
@@ -30,6 +30,8 @@ pub struct ParseResult {
     /// `id` the markdown emitter referenced in `![](image_{id}.png)`, so the
     /// caller can match them up without parsing markdown.
     pub images: Vec<ExtractedImage>,
+    /// Document-level metadata (title, author, dates, etc.).
+    pub metadata: DocumentMetadata,
 }
 
 /// Result of rendering a single page screenshot.
@@ -128,10 +130,11 @@ impl LiteParse {
         // concurrently with other `LiteParse` calls.
         let password = self.config.password.as_deref();
         let render_images = matches!(self.config.image_mode, crate::config::ImageMode::Embed);
-        let (pages, ocr_rendered, outline, images) = {
+        let (pages, ocr_rendered, outline, images, metadata) = {
             let lib = Library::init();
             let document = extract::load_document_from_input(&lib, &validated_input, password)?;
             let outline = extract::extract_outline(&document);
+            let metadata = extract::extract_document_metadata(&document);
             let (pages, images) = extract::extract_pages_and_images(
                 &document,
                 target_pages.as_deref(),
@@ -161,7 +164,7 @@ impl LiteParse {
                 Vec::new()
             };
             // `lib` is dropped here, releasing the PDFium lock.
-            (pages, rendered, outline, images)
+            (pages, rendered, outline, images, metadata)
         };
         let mut pages = pages;
         let t1 = web_time::Instant::now();
@@ -248,6 +251,7 @@ impl LiteParse {
             text: full_text,
             outline,
             images,
+            metadata,
         })
     }
 
@@ -277,6 +281,7 @@ impl LiteParse {
             text: full_text,
             outline,
             images: Vec::new(),
+            metadata: DocumentMetadata::default(),
         }
     }
 
@@ -353,5 +358,18 @@ mod tests {
         let lp = LiteParse::new(cfg);
         assert!(!lp.config().ocr_enabled);
         assert_eq!(lp.config().max_pages, 7);
+    }
+
+    #[test]
+    fn parse_result_includes_metadata() {
+        let result = ParseResult {
+            pages: vec![],
+            text: String::new(),
+            outline: vec![],
+            images: vec![],
+            metadata: DocumentMetadata::default(),
+        };
+        assert!(result.metadata.title.is_none());
+        assert!(result.metadata.author.is_none());
     }
 }

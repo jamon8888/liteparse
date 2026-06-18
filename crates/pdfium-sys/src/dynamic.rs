@@ -42,6 +42,14 @@ pub struct PdfiumBindings {
     pub FPDF_CloseDocument: unsafe extern "C" fn(FPDF_DOCUMENT),
     pub FPDF_GetPageCount: unsafe extern "C" fn(FPDF_DOCUMENT) -> std::os::raw::c_int,
 
+    // -- Document metadata --
+    pub FPDF_GetMetaText: unsafe extern "C" fn(
+        FPDF_DOCUMENT,
+        *const std::os::raw::c_char,
+        *mut u16,
+        std::os::raw::c_ulong,
+    ) -> std::os::raw::c_long,
+
     // -- Page --
     pub FPDF_LoadPage: unsafe extern "C" fn(FPDF_DOCUMENT, std::os::raw::c_int) -> FPDF_PAGE,
     pub FPDF_ClosePage: unsafe extern "C" fn(FPDF_PAGE),
@@ -337,6 +345,7 @@ impl PdfiumBindings {
             FPDF_LoadMemDocument: load_fn!(lib, "FPDF_LoadMemDocument"),
             FPDF_CloseDocument: load_fn!(lib, "FPDF_CloseDocument"),
             FPDF_GetPageCount: load_fn!(lib, "FPDF_GetPageCount"),
+            FPDF_GetMetaText: load_fn!(lib, "FPDF_GetMetaText"),
             FPDF_LoadPage: load_fn!(lib, "FPDF_LoadPage"),
             FPDF_ClosePage: load_fn!(lib, "FPDF_ClosePage"),
             FPDF_GetPageWidthF: load_fn!(lib, "FPDF_GetPageWidthF"),

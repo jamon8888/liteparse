@@ -1,8 +1,8 @@
 use crate::error::LiteParseError;
 use crate::glyph_names::resolve_glyph_name;
 use crate::types::{
-    ExtractedImage, GraphicPrimitive, ImageRef, OutlineTarget, Page as LitePage, PdfInput, Rect,
-    StructNode, TextItem,
+    DocumentMetadata, ExtractedImage, GraphicPrimitive, ImageRef, OutlineTarget, Page as LitePage,
+    PdfInput, Rect, StructNode, TextItem,
 };
 use image::ImageEncoder;
 use pdfium::{
@@ -239,6 +239,20 @@ pub(crate) fn extract_outline(document: &Document) -> Vec<OutlineTarget> {
             })
         })
         .collect()
+}
+
+pub(crate) fn extract_document_metadata(document: &Document) -> DocumentMetadata {
+    let m = document.metadata();
+    DocumentMetadata {
+        title: m.title,
+        author: m.author,
+        subject: m.subject,
+        keywords: m.keywords,
+        creator: m.creator,
+        producer: m.producer,
+        creation_date: m.creation_date,
+        mod_date: m.mod_date,
+    }
 }
 
 /// Walk the page's structure tree (tagged PDFs). Returns nodes in pre-order;
