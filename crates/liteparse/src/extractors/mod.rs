@@ -1,10 +1,16 @@
 use crate::error::LiteParseError;
 use crate::types::ExtractionResult;
+use infer;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 mod pdfium_extractor;
 pub use pdfium_extractor::PdfiumExtractor;
+
+#[cfg(feature = "extractous-native")]
+mod extractous_extractor;
+#[cfg(feature = "extractous-native")]
+pub use extractous_extractor::ExtractousExtractor;
 
 /// Trait that all document extractors must implement.
 /// Follows the same pattern as the existing OcrEngine trait.
@@ -24,6 +30,43 @@ pub trait DocumentExtractor: Send + Sync {
 
     /// Extract text and metadata from document bytes.
     fn extract(&self, content: &[u8], mime_type: &str) -> Result<ExtractionResult, LiteParseError>;
+}
+
+/// Detect MIME type from content bytes and optional file extension.
+pub fn detect_mime_type(content: &[u8], extension: Option<&str>) -> Option<String> {
+    if let Some(kind) = infer::get(content) {
+        return Some(kind.mime_type().to_string());
+    }
+    extension.and_then(|ext| ext_to_mime_map().get(ext).map(|s| s.to_string()))
+}
+
+fn ext_to_mime_map() -> &'static HashMap<&'static str, &'static str> {
+    static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        let mut m = HashMap::new();
+        m.insert(
+            "docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        );
+        m.insert(
+            "pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        );
+        m.insert(
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        );
+        m.insert("doc", "application/msword");
+        m.insert("ppt", "application/vnd.ms-powerpoint");
+        m.insert("xls", "application/vnd.ms-excel");
+        m.insert("odt", "application/vnd.oasis.opendocument.text");
+        m.insert("odp", "application/vnd.oasis.opendocument.presentation");
+        m.insert("ods", "application/vnd.oasis.opendocument.spreadsheet");
+        m.insert("rtf", "application/rtf");
+        m.insert("eml", "message/rfc822");
+        m.insert("msg", "application/vnd.ms-outlook");
+        m
+    })
 }
 
 /// MIME-routed extractor registry. Maps MIME types to priority-ordered
