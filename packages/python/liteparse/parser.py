@@ -7,12 +7,16 @@ from liteparse._liteparse import LiteParse as _NativeLiteParse
 from liteparse._liteparse import search_items as _native_search_items
 
 from .types import (
+    DocumentMetadata,
     ExtractedImage,
+    FormField,
     LiteParseConfig,
     ParsedPage,
     ParseError,
     ParseResult,
+    SecurityInfo,
     ScreenshotResult,
+    StructuredTable,
     TextItem,
 )
 
@@ -52,10 +56,63 @@ def _convert_native_result(native_result: Any) -> ParseResult:
         )
         for img in getattr(native_result, "images", [])
     ]
+
+    native_meta = getattr(native_result, "metadata", None)
+    metadata = DocumentMetadata(
+        title=getattr(native_meta, "title", None),
+        author=getattr(native_meta, "author", None),
+        subject=getattr(native_meta, "subject", None),
+        keywords=getattr(native_meta, "keywords", None),
+        creator=getattr(native_meta, "creator", None),
+        producer=getattr(native_meta, "producer", None),
+        creation_date=getattr(native_meta, "creation_date", None),
+        mod_date=getattr(native_meta, "mod_date", None),
+    ) if native_meta is not None else DocumentMetadata()
+
+    form_fields = [
+        FormField(
+            name=f.name,
+            field_type=f.field_type,
+            value=f.value,
+            default_value=f.default_value,
+            is_checked=f.is_checked,
+        )
+        for f in getattr(native_result, "form_fields", [])
+    ]
+
+    structured_tables = [
+        StructuredTable(
+            page=t.page,
+            header=t.header,
+            rows=t.rows,
+            column_count=t.column_count,
+        )
+        for t in getattr(native_result, "structured_tables", [])
+    ]
+
+    native_sec = getattr(native_result, "security", None)
+    security = SecurityInfo(
+        is_encrypted=getattr(native_sec, "is_encrypted", False),
+        encryption_algorithm=getattr(native_sec, "encryption_algorithm", None),
+        permissions=getattr(native_sec, "permissions", 0),
+        can_print=getattr(native_sec, "can_print", None),
+        can_modify=getattr(native_sec, "can_modify", None),
+        can_copy=getattr(native_sec, "can_copy", None),
+        can_annotate=getattr(native_sec, "can_annotate", None),
+        can_fill_forms=getattr(native_sec, "can_fill_forms", None),
+        can_accessibility=getattr(native_sec, "can_accessibility", None),
+        can_assemble=getattr(native_sec, "can_assemble", None),
+        can_print_high_quality=getattr(native_sec, "can_print_high_quality", None),
+    ) if native_sec is not None else SecurityInfo()
+
     return ParseResult(
         pages=pages,
         text=native_result.text,
         images=images,
+        metadata=metadata,
+        form_fields=form_fields,
+        structured_tables=structured_tables,
+        security=security,
     )
 
 

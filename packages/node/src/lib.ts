@@ -7,6 +7,10 @@ import {
   type NativePageInput,
   type NativeTextItem,
   type NativeExtractedImage,
+  type NativeDocumentMetadata,
+  type NativeFormField,
+  type NativeStructuredTable,
+  type NativeSecurityInfo,
 } from "./native.js";
 
 // ---------------------------------------------------------------------------
@@ -103,11 +107,55 @@ export interface ExtractedImage {
   bytes: Buffer;
 }
 
+export interface DocumentMetadata {
+  title?: string;
+  author?: string;
+  subject?: string;
+  keywords?: string;
+  creator?: string;
+  producer?: string;
+  creationDate?: string;
+  modDate?: string;
+}
+
+export interface FormField {
+  name: string;
+  fieldType: string;
+  value?: string;
+  defaultValue?: string;
+  isChecked?: boolean;
+}
+
+export interface StructuredTable {
+  page: number;
+  header?: string[];
+  rows: string[][];
+  columnCount: number;
+}
+
+export interface SecurityInfo {
+  isEncrypted: boolean;
+  encryptionAlgorithm?: string;
+  permissions: number;
+  canPrint?: boolean;
+  canModify?: boolean;
+  canCopy?: boolean;
+  canAnnotate?: boolean;
+  canFillForms?: boolean;
+  canAccessibility?: boolean;
+  canAssemble?: boolean;
+  canPrintHighQuality?: boolean;
+}
+
 export interface ParseResult {
   pages: ParsedPage[];
   text: string;
   /** Populated only when configured with `imageMode: "embed"`. */
   images: ExtractedImage[];
+  metadata: DocumentMetadata;
+  formFields: FormField[];
+  structuredTables: StructuredTable[];
+  security: SecurityInfo;
 }
 
 export interface ScreenshotResult {
@@ -174,6 +222,10 @@ export class LiteParse {
       pages: result.pages.map(toPage),
       text: result.text,
       images: (result.images ?? []).map(toImage),
+      metadata: toMetadata(result.metadata),
+      formFields: (result.formFields ?? []).map(toFormField),
+      structuredTables: (result.structuredTables ?? []).map(toTable),
+      security: toSecurity(result.security),
     };
   }
 
@@ -196,6 +248,10 @@ export class LiteParse {
       pages: result.pages.map(toPage),
       text: result.text,
       images: (result.images ?? []).map(toImage),
+      metadata: toMetadata(result.metadata),
+      formFields: (result.formFields ?? []).map(toFormField),
+      structuredTables: (result.structuredTables ?? []).map(toTable),
+      security: toSecurity(result.security),
     };
   }
 
@@ -251,6 +307,54 @@ function toTextItem(item: NativeTextItem): TextItem {
     fontName: item.fontName,
     fontSize: item.fontSize,
     confidence: item.confidence,
+  };
+}
+
+function toMetadata(m: NativeDocumentMetadata): DocumentMetadata {
+  return {
+    title: m.title,
+    author: m.author,
+    subject: m.subject,
+    keywords: m.keywords,
+    creator: m.creator,
+    producer: m.producer,
+    creationDate: m.creationDate,
+    modDate: m.modDate,
+  };
+}
+
+function toFormField(f: NativeFormField): FormField {
+  return {
+    name: f.name,
+    fieldType: f.fieldType,
+    value: f.value,
+    defaultValue: f.defaultValue,
+    isChecked: f.isChecked,
+  };
+}
+
+function toTable(t: NativeStructuredTable): StructuredTable {
+  return {
+    page: t.page,
+    header: t.header,
+    rows: t.rows,
+    columnCount: t.columnCount,
+  };
+}
+
+function toSecurity(s: NativeSecurityInfo): SecurityInfo {
+  return {
+    isEncrypted: s.isEncrypted,
+    encryptionAlgorithm: s.encryptionAlgorithm,
+    permissions: s.permissions,
+    canPrint: s.canPrint,
+    canModify: s.canModify,
+    canCopy: s.canCopy,
+    canAnnotate: s.canAnnotate,
+    canFillForms: s.canFillForms,
+    canAccessibility: s.canAccessibility,
+    canAssemble: s.canAssemble,
+    canPrintHighQuality: s.canPrintHighQuality,
   };
 }
 

@@ -44,11 +44,63 @@ class ExtractedImage:
 
 
 @dataclass
+class DocumentMetadata:
+    """Document-level metadata (title, author, dates, etc.)."""
+    title: Optional[str] = None
+    author: Optional[str] = None
+    subject: Optional[str] = None
+    keywords: Optional[str] = None
+    creator: Optional[str] = None
+    producer: Optional[str] = None
+    creation_date: Optional[str] = None
+    mod_date: Optional[str] = None
+
+
+@dataclass
+class FormField:
+    """An AcroForm field extracted from the PDF document."""
+    name: str
+    field_type: str
+    value: Optional[str] = None
+    default_value: Optional[str] = None
+    is_checked: Optional[bool] = None
+
+
+@dataclass
+class StructuredTable:
+    """A structured table extracted from the document with typed rows and header."""
+    page: int
+    header: Optional[List[str]] = None
+    rows: List[List[str]] = field(default_factory=list)
+    column_count: int = 0
+
+
+@dataclass
+class SecurityInfo:
+    """Document encryption and permission information."""
+    is_encrypted: bool = False
+    encryption_algorithm: Optional[str] = None
+    permissions: int = 0
+    can_print: Optional[bool] = None
+    can_modify: Optional[bool] = None
+    can_copy: Optional[bool] = None
+    can_annotate: Optional[bool] = None
+    can_fill_forms: Optional[bool] = None
+    can_accessibility: Optional[bool] = None
+    can_assemble: Optional[bool] = None
+    can_print_high_quality: Optional[bool] = None
+
+
+@dataclass
 class ParseResult:
     """Result of parsing a document."""
     pages: List[ParsedPage]
     text: str
     images: List[ExtractedImage] = field(default_factory=list)
+    metadata: DocumentMetadata = field(default_factory=DocumentMetadata)
+    form_fields: List[FormField] = field(default_factory=list)
+    structured_tables: List[StructuredTable] = field(default_factory=list)
+    security: SecurityInfo = field(default_factory=SecurityInfo)
 
     @property
     def num_pages(self) -> int:

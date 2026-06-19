@@ -2,7 +2,10 @@ use napi_derive::napi;
 
 use liteparse::config::{ImageMode, LiteParseConfig, OutputFormat};
 use liteparse::parser::ParseResult;
-use liteparse::types::{GraphicPrimitive, Page, ParsedPage, Rect, TextItem};
+use liteparse::types::{
+    DocumentMetadata, FormField, GraphicPrimitive, Page, ParsedPage, Rect, SecurityInfo,
+    StructuredTable, TextItem,
+};
 
 // ---------------------------------------------------------------------------
 // Config
@@ -312,6 +315,126 @@ impl JsParsedPage {
 }
 
 // ---------------------------------------------------------------------------
+// DocumentMetadata
+// ---------------------------------------------------------------------------
+
+#[napi(object)]
+#[derive(Clone)]
+pub struct JsDocumentMetadata {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub creator: Option<String>,
+    pub producer: Option<String>,
+    pub creation_date: Option<String>,
+    pub mod_date: Option<String>,
+}
+
+impl JsDocumentMetadata {
+    pub fn from_rust(m: &DocumentMetadata) -> Self {
+        Self {
+            title: m.title.clone(),
+            author: m.author.clone(),
+            subject: m.subject.clone(),
+            keywords: m.keywords.clone(),
+            creator: m.creator.clone(),
+            producer: m.producer.clone(),
+            creation_date: m.creation_date.clone(),
+            mod_date: m.mod_date.clone(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// FormField
+// ---------------------------------------------------------------------------
+
+#[napi(object)]
+#[derive(Clone)]
+pub struct JsFormField {
+    pub name: String,
+    pub field_type: String,
+    pub value: Option<String>,
+    pub default_value: Option<String>,
+    pub is_checked: Option<bool>,
+}
+
+impl JsFormField {
+    pub fn from_rust(f: &FormField) -> Self {
+        Self {
+            name: f.name.clone(),
+            field_type: f.field_type.clone(),
+            value: f.value.clone(),
+            default_value: f.default_value.clone(),
+            is_checked: f.is_checked,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// StructuredTable
+// ---------------------------------------------------------------------------
+
+#[napi(object)]
+#[derive(Clone)]
+pub struct JsStructuredTable {
+    pub page: u32,
+    pub header: Option<Vec<String>>,
+    pub rows: Vec<Vec<String>>,
+    pub column_count: u32,
+}
+
+impl JsStructuredTable {
+    pub fn from_rust(t: &StructuredTable) -> Self {
+        Self {
+            page: t.page as u32,
+            header: t.header.clone(),
+            rows: t.rows.clone(),
+            column_count: t.column_count as u32,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SecurityInfo
+// ---------------------------------------------------------------------------
+
+#[napi(object)]
+#[derive(Clone)]
+pub struct JsSecurityInfo {
+    pub is_encrypted: bool,
+    pub encryption_algorithm: Option<String>,
+    pub permissions: u32,
+    pub can_print: Option<bool>,
+    pub can_modify: Option<bool>,
+    pub can_copy: Option<bool>,
+    pub can_annotate: Option<bool>,
+    pub can_fill_forms: Option<bool>,
+    pub can_accessibility: Option<bool>,
+    pub can_assemble: Option<bool>,
+    pub can_print_high_quality: Option<bool>,
+}
+
+impl JsSecurityInfo {
+    pub fn from_rust(s: &SecurityInfo) -> Self {
+        Self {
+            is_encrypted: s.is_encrypted,
+            encryption_algorithm: s.encryption_algorithm.clone(),
+            permissions: s.permissions,
+            can_print: s.can_print,
+            can_modify: s.can_modify,
+            can_copy: s.can_copy,
+            can_annotate: s.can_annotate,
+            can_fill_forms: s.can_fill_forms,
+            can_accessibility: s.can_accessibility,
+            can_assemble: s.can_assemble,
+            can_print_high_quality: s.can_print_high_quality,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // ParseResult
 // ---------------------------------------------------------------------------
 
@@ -321,6 +444,10 @@ pub struct JsParseResult {
     pub pages: Vec<JsParsedPage>,
     pub text: String,
     pub images: Vec<JsExtractedImage>,
+    pub metadata: JsDocumentMetadata,
+    pub form_fields: Vec<JsFormField>,
+    pub structured_tables: Vec<JsStructuredTable>,
+    pub security: JsSecurityInfo,
 }
 
 #[napi(object)]
@@ -360,6 +487,14 @@ impl JsParseResult {
                     bytes: img.bytes.clone().into(),
                 })
                 .collect(),
+            metadata: JsDocumentMetadata::from_rust(&result.metadata),
+            form_fields: result.form_fields.iter().map(JsFormField::from_rust).collect(),
+            structured_tables: result
+                .structured_tables
+                .iter()
+                .map(JsStructuredTable::from_rust)
+                .collect(),
+            security: JsSecurityInfo::from_rust(&result.security),
         }
     }
 }
