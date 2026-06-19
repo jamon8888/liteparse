@@ -30,9 +30,93 @@ pub struct OutlineEntry {
     pub y: Option<f32>,
 }
 
+/// Encryption and permission information from the PDF.
+#[derive(Debug, Clone, Default)]
+pub struct SecurityInfo {
+    pub handler_revision: i32,
+    pub permissions: u32,
+    pub is_encrypted: bool,
+    pub encryption_algorithm: Option<String>,
+}
+
+/// Document-level metadata from the PDF /Info dictionary.
+#[derive(Debug, Clone, Default)]
+pub struct DocumentMetadata {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub creator: Option<String>,
+    pub producer: Option<String>,
+    pub creation_date: Option<String>,
+    pub mod_date: Option<String>,
+}
+
 impl<'lib> Document<'lib> {
     pub fn page_count(&self) -> i32 {
         unsafe { ffi!(FPDF_GetPageCount(self.handle)) }
+    }
+
+    pub fn metadata(&self) -> DocumentMetadata {
+        fn read_meta(doc: pdfium_sys::FPDF_DOCUMENT, key: &std::ffi::CStr) -> Option<String> {
+            let needed =
+                unsafe { ffi!(FPDF_GetMetaText(doc, key.as_ptr(), std::ptr::null_mut(), 0,)) };
+            if needed < 2 {
+                return None;
+            }
+            let byte_len = needed as usize;
+            let mut buf: Vec<u16> = vec![0; byte_len / 2];
+            let written = unsafe {
+                ffi!(FPDF_GetMetaText(
+                    doc,
+                    key.as_ptr(),
+                    buf.as_mut_ptr(),
+                    byte_len as std::os::raw::c_ulong,
+                ))
+            };
+            if written < 2 {
+                return None;
+            }
+            let chars = (written / 2) as usize;
+            let end = if buf.get(chars - 1) == Some(&0) {
+                chars - 1
+            } else {
+                chars
+            };
+            let s = String::from_utf16_lossy(&buf[..end]);
+            if s.is_empty() { None } else { Some(s) }
+        }
+
+        DocumentMetadata {
+            title: read_meta(self.handle, c"Title"),
+            author: read_meta(self.handle, c"Author"),
+            subject: read_meta(self.handle, c"Subject"),
+            keywords: read_meta(self.handle, c"Keywords"),
+            creator: read_meta(self.handle, c"Creator"),
+            producer: read_meta(self.handle, c"Producer"),
+            creation_date: read_meta(self.handle, c"CreationDate"),
+            mod_date: read_meta(self.handle, c"ModDate"),
+        }
+    }
+
+    pub fn security_info(&self) -> SecurityInfo {
+        let handler_revision = unsafe { ffi!(FPDF_GetSecurityHandlerRevision(self.handle)) };
+        let permissions = unsafe { ffi!(FPDF_GetDocPermissions(self.handle)) };
+
+        let (is_encrypted, encryption_algorithm) = match handler_revision {
+            0 => (false, Some("None".to_string())),
+            2 => (true, Some("RC4".to_string())),
+            3 => (true, Some("AES-128".to_string())),
+            4 => (true, Some("AES-256".to_string())),
+            _ => (true, Some(format!("Unknown revision {}", handler_revision))),
+        };
+
+        SecurityInfo {
+            handler_revision,
+            permissions,
+            is_encrypted,
+            encryption_algorithm,
+        }
     }
 
     pub fn page(&self, index: i32) -> Result<Page<'_, 'lib>, PdfiumError> {

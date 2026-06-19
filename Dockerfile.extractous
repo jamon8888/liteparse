@@ -1,0 +1,32 @@
+# Stage 1: Build extractous with GraalVM
+FROM ghcr.io/graalvm/jdk:22.0.2 AS builder
+
+ENV GRADLE_VERSION=8.5
+RUN curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o /tmp/gradle.zip \
+    && unzip -q /tmp/gradle.zip -d /opt \
+    && rm /tmp/gradle.zip
+ENV PATH="/opt/gradle-${GRADLE_VERSION}/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libclang-dev libtesseract-dev libleptonica-dev cmake g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ ./crates/
+
+RUN cargo build --release --features extractous-native
+
+# Stage 2: Runtime (minimal)
+FROM ubuntu:22.04 AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libfontconfig1 libfreetype6 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/target/release/lit /usr/local/bin/lit
+COPY --from=builder /root/.cache/pdfium-rs/ /usr/local/lib/pdfium-rs/
+ENV LD_LIBRARY_PATH="/usr/local/lib/pdfium-rs"
+
+RUN ln -s /usr/local/bin/lit /usr/local/bin/liteparse
+
+ENTRYPOINT ["lit"]

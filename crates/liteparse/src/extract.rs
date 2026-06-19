@@ -1,8 +1,9 @@
 use crate::error::LiteParseError;
 use crate::glyph_names::resolve_glyph_name;
 use crate::types::{
-    ExtractedImage, GraphicPrimitive, ImageRef, OutlineTarget, Page as LitePage, PdfInput, Rect,
-    StructNode, TextItem,
+    DocumentMetadata, ExtractedImage, FormField as LiteFormField, GraphicPrimitive, ImageRef,
+    OutlineTarget, Page as LitePage, PdfInput, Rect, SecurityInfo as LiteSecurityInfo, StructNode,
+    TextItem,
 };
 use image::ImageEncoder;
 use pdfium::{
@@ -237,6 +238,47 @@ pub(crate) fn extract_outline(document: &Document) -> Vec<OutlineTarget> {
                 page_index: e.page_index?,
                 y_pdf: e.y,
             })
+        })
+        .collect()
+}
+
+pub(crate) fn extract_document_metadata(document: &Document) -> DocumentMetadata {
+    let m = document.metadata();
+    DocumentMetadata {
+        title: m.title,
+        author: m.author,
+        subject: m.subject,
+        keywords: m.keywords,
+        creator: m.creator,
+        producer: m.producer,
+        creation_date: m.creation_date,
+        mod_date: m.mod_date,
+    }
+}
+
+pub(crate) fn extract_security_info(document: &Document) -> LiteSecurityInfo {
+    let info = document.security_info();
+    LiteSecurityInfo::from_pdfium(info)
+}
+
+pub(crate) fn extract_form_fields(document: &Document) -> Vec<LiteFormField> {
+    pdfium::form::extract_form_fields(document)
+        .into_iter()
+        .map(|f| LiteFormField {
+            name: f.name,
+            field_type: match f.field_type {
+                pdfium::FormFieldType::CheckBox => "checkbox",
+                pdfium::FormFieldType::RadioButton => "radio",
+                pdfium::FormFieldType::TextField => "text",
+                pdfium::FormFieldType::ComboBox => "combobox",
+                pdfium::FormFieldType::ListBox => "listbox",
+                pdfium::FormFieldType::PushButton => "pushbutton",
+                pdfium::FormFieldType::Signature => "signature",
+            }
+            .to_string(),
+            value: f.value,
+            default_value: f.default_value,
+            is_checked: f.is_checked,
         })
         .collect()
 }

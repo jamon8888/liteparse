@@ -25,6 +25,8 @@ pub mod conversion;
 #[doc(hidden)]
 pub mod extract;
 #[doc(hidden)]
+pub mod extractors;
+#[doc(hidden)]
 pub mod figure_cluster;
 #[doc(hidden)]
 pub mod font_cmap;

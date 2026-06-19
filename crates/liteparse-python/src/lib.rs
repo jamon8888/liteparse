@@ -2,7 +2,9 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
 use liteparse::config::{ImageMode, LiteParseConfig, OutputFormat};
-use liteparse::types::PdfInput;
+use liteparse::types::{
+    DocumentMetadata, FormField, PdfInput, SecurityInfo, StructuredTable,
+};
 
 mod cli;
 
@@ -123,6 +125,14 @@ struct PyParseResult {
     text: String,
     #[pyo3(get)]
     images: Vec<PyExtractedImage>,
+    #[pyo3(get)]
+    metadata: PyDocumentMetadata,
+    #[pyo3(get)]
+    form_fields: Vec<PyFormField>,
+    #[pyo3(get)]
+    structured_tables: Vec<PyStructuredTable>,
+    #[pyo3(get)]
+    security: PySecurityInfo,
 }
 
 #[pymethods]
@@ -138,10 +148,12 @@ impl PyParseResult {
 
     fn __repr__(&self) -> String {
         format!(
-            "ParseResult(pages={}, text_len={}, images={})",
+            "ParseResult(pages={}, text_len={}, images={}, form_fields={}, tables={})",
             self.pages.len(),
             self.text.len(),
-            self.images.len()
+            self.images.len(),
+            self.form_fields.len(),
+            self.structured_tables.len()
         )
     }
 }
@@ -160,6 +172,18 @@ impl PyParseResult {
                 .into_iter()
                 .map(PyExtractedImage::from_rust)
                 .collect(),
+            metadata: PyDocumentMetadata::from_rust(&result.metadata),
+            form_fields: result
+                .form_fields
+                .iter()
+                .map(PyFormField::from_rust)
+                .collect(),
+            structured_tables: result
+                .structured_tables
+                .iter()
+                .map(PyStructuredTable::from_rust)
+                .collect(),
+            security: PySecurityInfo::from_rust(&result.security),
         }
     }
 }
@@ -201,6 +225,178 @@ impl PyExtractedImage {
             page: img.page,
             format: img.format,
             bytes_buffer: img.bytes,
+        }
+    }
+}
+
+#[pyclass(frozen, from_py_object)]
+#[derive(Clone)]
+struct PyDocumentMetadata {
+    #[pyo3(get)]
+    title: Option<String>,
+    #[pyo3(get)]
+    author: Option<String>,
+    #[pyo3(get)]
+    subject: Option<String>,
+    #[pyo3(get)]
+    keywords: Option<String>,
+    #[pyo3(get)]
+    creator: Option<String>,
+    #[pyo3(get)]
+    producer: Option<String>,
+    #[pyo3(get)]
+    creation_date: Option<String>,
+    #[pyo3(get)]
+    mod_date: Option<String>,
+}
+
+#[pymethods]
+impl PyDocumentMetadata {
+    fn __repr__(&self) -> String {
+        format!(
+            "DocumentMetadata(title={:?}, author={:?})",
+            self.title, self.author
+        )
+    }
+}
+
+impl PyDocumentMetadata {
+    fn from_rust(m: &DocumentMetadata) -> Self {
+        Self {
+            title: m.title.clone(),
+            author: m.author.clone(),
+            subject: m.subject.clone(),
+            keywords: m.keywords.clone(),
+            creator: m.creator.clone(),
+            producer: m.producer.clone(),
+            creation_date: m.creation_date.clone(),
+            mod_date: m.mod_date.clone(),
+        }
+    }
+}
+
+#[pyclass(frozen, from_py_object)]
+#[derive(Clone)]
+struct PyFormField {
+    #[pyo3(get)]
+    name: String,
+    #[pyo3(get)]
+    field_type: String,
+    #[pyo3(get)]
+    value: Option<String>,
+    #[pyo3(get)]
+    default_value: Option<String>,
+    #[pyo3(get)]
+    is_checked: Option<bool>,
+}
+
+#[pymethods]
+impl PyFormField {
+    fn __repr__(&self) -> String {
+        format!(
+            "FormField(name='{}', field_type='{}')",
+            self.name, self.field_type
+        )
+    }
+}
+
+impl PyFormField {
+    fn from_rust(f: &FormField) -> Self {
+        Self {
+            name: f.name.clone(),
+            field_type: f.field_type.clone(),
+            value: f.value.clone(),
+            default_value: f.default_value.clone(),
+            is_checked: f.is_checked,
+        }
+    }
+}
+
+#[pyclass(frozen, from_py_object)]
+#[derive(Clone)]
+struct PyStructuredTable {
+    #[pyo3(get)]
+    page: usize,
+    #[pyo3(get)]
+    header: Option<Vec<String>>,
+    #[pyo3(get)]
+    rows: Vec<Vec<String>>,
+    #[pyo3(get)]
+    column_count: usize,
+}
+
+#[pymethods]
+impl PyStructuredTable {
+    fn __repr__(&self) -> String {
+        format!(
+            "StructuredTable(page={}, column_count={})",
+            self.page, self.column_count
+        )
+    }
+}
+
+impl PyStructuredTable {
+    fn from_rust(t: &StructuredTable) -> Self {
+        Self {
+            page: t.page,
+            header: t.header.clone(),
+            rows: t.rows.clone(),
+            column_count: t.column_count,
+        }
+    }
+}
+
+#[pyclass(frozen, from_py_object)]
+#[derive(Clone)]
+struct PySecurityInfo {
+    #[pyo3(get)]
+    is_encrypted: bool,
+    #[pyo3(get)]
+    encryption_algorithm: Option<String>,
+    #[pyo3(get)]
+    permissions: u32,
+    #[pyo3(get)]
+    can_print: Option<bool>,
+    #[pyo3(get)]
+    can_modify: Option<bool>,
+    #[pyo3(get)]
+    can_copy: Option<bool>,
+    #[pyo3(get)]
+    can_annotate: Option<bool>,
+    #[pyo3(get)]
+    can_fill_forms: Option<bool>,
+    #[pyo3(get)]
+    can_accessibility: Option<bool>,
+    #[pyo3(get)]
+    can_assemble: Option<bool>,
+    #[pyo3(get)]
+    can_print_high_quality: Option<bool>,
+}
+
+#[pymethods]
+impl PySecurityInfo {
+    fn __repr__(&self) -> String {
+        format!(
+            "SecurityInfo(is_encrypted={}, permissions={})",
+            self.is_encrypted, self.permissions
+        )
+    }
+}
+
+impl PySecurityInfo {
+    fn from_rust(s: &SecurityInfo) -> Self {
+        Self {
+            is_encrypted: s.is_encrypted,
+            encryption_algorithm: s.encryption_algorithm.clone(),
+            permissions: s.permissions,
+            can_print: s.can_print,
+            can_modify: s.can_modify,
+            can_copy: s.can_copy,
+            can_annotate: s.can_annotate,
+            can_fill_forms: s.can_fill_forms,
+            can_accessibility: s.can_accessibility,
+            can_assemble: s.can_assemble,
+            can_print_high_quality: s.can_print_high_quality,
         }
     }
 }
@@ -503,6 +699,10 @@ fn _liteparse(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyParsedPage>()?;
     m.add_class::<PyTextItem>()?;
     m.add_class::<PyScreenshotResult>()?;
+    m.add_class::<PyDocumentMetadata>()?;
+    m.add_class::<PyFormField>()?;
+    m.add_class::<PyStructuredTable>()?;
+    m.add_class::<PySecurityInfo>()?;
     m.add_function(wrap_pyfunction!(run_cli, m)?)?;
     m.add_function(wrap_pyfunction!(search_items, m)?)?;
     Ok(())

@@ -175,6 +175,10 @@ struct JsParseResult<'a> {
     pages: Vec<JsParsedPage<'a>>,
     text: &'a str,
     images: Vec<JsExtractedImage<'a>>,
+    metadata: JsDocumentMetadata<'a>,
+    form_fields: Vec<JsFormField<'a>>,
+    structured_tables: Vec<JsStructuredTable<'a>>,
+    security: JsSecurityInfo,
 }
 
 #[derive(Serialize)]
@@ -187,6 +191,75 @@ struct JsExtractedImage<'a> {
     /// wrap with `new Uint8Array(image.bytes)`. (Could be upgraded to a real
     /// Uint8Array later by switching to a hand-rolled to_value path.)
     bytes: &'a [u8],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsDocumentMetadata<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subject: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    keywords: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    creator: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    producer: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    creation_date: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mod_date: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsFormField<'a> {
+    name: &'a str,
+    field_type: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default_value: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    is_checked: Option<bool>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsStructuredTable<'a> {
+    page: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    header: Option<Vec<String>>,
+    rows: Vec<Vec<String>>,
+    column_count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsSecurityInfo {
+    is_encrypted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    encryption_algorithm: Option<String>,
+    permissions: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_print: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_modify: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_copy: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_annotate: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_fill_forms: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_accessibility: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_assemble: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_print_high_quality: Option<bool>,
 }
 
 // ---------------------------------------------------------------------------
@@ -380,6 +453,50 @@ impl LiteParse {
             pages: js_pages,
             text: &result.text,
             images: js_images,
+            metadata: JsDocumentMetadata {
+                title: result.metadata.title.as_deref(),
+                author: result.metadata.author.as_deref(),
+                subject: result.metadata.subject.as_deref(),
+                keywords: result.metadata.keywords.as_deref(),
+                creator: result.metadata.creator.as_deref(),
+                producer: result.metadata.producer.as_deref(),
+                creation_date: result.metadata.creation_date.as_deref(),
+                mod_date: result.metadata.mod_date.as_deref(),
+            },
+            form_fields: result
+                .form_fields
+                .iter()
+                .map(|f| JsFormField {
+                    name: &f.name,
+                    field_type: &f.field_type,
+                    value: f.value.as_deref(),
+                    default_value: f.default_value.as_deref(),
+                    is_checked: f.is_checked,
+                })
+                .collect(),
+            structured_tables: result
+                .structured_tables
+                .iter()
+                .map(|t| JsStructuredTable {
+                    page: t.page,
+                    header: t.header.clone(),
+                    rows: t.rows.clone(),
+                    column_count: t.column_count,
+                })
+                .collect(),
+            security: JsSecurityInfo {
+                is_encrypted: result.security.is_encrypted,
+                encryption_algorithm: result.security.encryption_algorithm.clone(),
+                permissions: result.security.permissions,
+                can_print: result.security.can_print,
+                can_modify: result.security.can_modify,
+                can_copy: result.security.can_copy,
+                can_annotate: result.security.can_annotate,
+                can_fill_forms: result.security.can_fill_forms,
+                can_accessibility: result.security.can_accessibility,
+                can_assemble: result.security.can_assemble,
+                can_print_high_quality: result.security.can_print_high_quality,
+            },
         };
 
         serde_wasm_bindgen::to_value(&js_result)

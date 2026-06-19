@@ -88,10 +88,54 @@ export interface NativeExtractedImage {
   bytes: Buffer;
 }
 
+export interface NativeDocumentMetadata {
+  title?: string;
+  author?: string;
+  subject?: string;
+  keywords?: string;
+  creator?: string;
+  producer?: string;
+  creationDate?: string;
+  modDate?: string;
+}
+
+export interface NativeFormField {
+  name: string;
+  fieldType: string;
+  value?: string;
+  defaultValue?: string;
+  isChecked?: boolean;
+}
+
+export interface NativeStructuredTable {
+  page: number;
+  header?: string[];
+  rows: string[][];
+  columnCount: number;
+}
+
+export interface NativeSecurityInfo {
+  isEncrypted: boolean;
+  encryptionAlgorithm?: string;
+  permissions: number;
+  canPrint?: boolean;
+  canModify?: boolean;
+  canCopy?: boolean;
+  canAnnotate?: boolean;
+  canFillForms?: boolean;
+  canAccessibility?: boolean;
+  canAssemble?: boolean;
+  canPrintHighQuality?: boolean;
+}
+
 export interface NativeParseResult {
   pages: NativeParsedPage[];
   text: string;
   images: NativeExtractedImage[];
+  metadata: NativeDocumentMetadata;
+  formFields: NativeFormField[];
+  structuredTables: NativeStructuredTable[];
+  security: NativeSecurityInfo;
 }
 
 export interface NativeScreenshotResult {

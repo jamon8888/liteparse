@@ -64,7 +64,7 @@ pub(super) struct TableCell {
 /// rows. Used so the line-classifier can skip the consumed range and so
 /// fallback rendering can reach back for the original projected text.
 #[derive(Debug, Clone)]
-pub(super) struct TableRun {
+pub struct TableRun {
     pub(super) start: usize,
     pub(super) end: usize,
     /// First line index of the table's *body* rows. Differs from `start` when
@@ -72,6 +72,17 @@ pub(super) struct TableRun {
     /// re-extraction pass must not re-bin those header lines as body rows.
     pub(super) body_start: usize,
     pub(super) block: Block,
+}
+
+impl TableRun {
+    pub fn to_structured(&self, page: usize) -> crate::types::StructuredTable {
+        crate::types::StructuredTable {
+            page,
+            header: self.block.table_header(),
+            rows: self.block.table_rows(),
+            column_count: self.block.table_column_count(),
+        }
+    }
 }
 
 /// Split a `ProjectedLine`'s spans into cells. A gap larger than
@@ -1131,7 +1142,7 @@ fn absorb_header_lines(
 /// Scan `lines` once and return all detected tabular regions (sorted by
 /// `start`). Caller uses these as cut-points so the per-line classifier never
 /// sees lines inside a table.
-pub(super) fn detect_tables(lines: &[ProjectedLine]) -> Vec<TableRun> {
+pub fn detect_tables(lines: &[ProjectedLine]) -> Vec<TableRun> {
     let mut out = Vec::new();
     let mut i = 0;
     let mut floor = 0;
@@ -4344,4 +4355,17 @@ mod tests {
             other => panic!("expected Block::Table, got {other:?}"),
         }
     }
+}
+
+pub fn extract_structured_tables(
+    pages: &[crate::types::ParsedPage],
+) -> Vec<crate::types::StructuredTable> {
+    let mut all_tables = Vec::new();
+    for (page_idx, page) in pages.iter().enumerate() {
+        let table_runs = detect_tables(&page.projected_lines);
+        for run in table_runs {
+            all_tables.push(run.to_structured(page_idx + 1));
+        }
+    }
+    all_tables
 }

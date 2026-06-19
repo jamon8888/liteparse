@@ -2,6 +2,7 @@ mod bitmap;
 mod document;
 mod error;
 mod font;
+pub mod form;
 mod library;
 mod page;
 mod struct_tree;
@@ -9,9 +10,10 @@ mod text_page;
 mod types;
 
 pub use bitmap::Bitmap;
-pub use document::{Document, OutlineEntry};
+pub use document::{Document, DocumentMetadata, OutlineEntry, SecurityInfo};
 pub use error::PdfiumError;
 pub use font::{Font, FontType};
+pub use form::{FormField, FormFieldType};
 pub use library::Library;
 pub use page::{
     ImageBounds, Page, PathObject, PathSegment, PdfLink, SegmentKind, ViewportTransform,

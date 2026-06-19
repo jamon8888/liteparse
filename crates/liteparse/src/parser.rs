@@ -1,8 +1,10 @@
-use crate::config::{LiteParseConfig, parse_target_pages};
+use crate::config::{LiteParseConfig, NonPdfMode, parse_target_pages};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::conversion;
 use crate::error::LiteParseError;
 use crate::extract;
+use crate::extractors::{build_default_registry, extract_with_registry};
+use crate::markdown_layout::extract_structured_tables;
 use crate::ocr::OcrEngine;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::ocr::http_simple::HttpOcrEngine;
@@ -13,7 +15,10 @@ use crate::output::markdown;
 use crate::projection;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::render;
-use crate::types::{ExtractedImage, OutlineTarget, Page, ParsedPage, PdfInput};
+use crate::types::{
+    DocumentMetadata, ExtractedImage, FormField, OutlineTarget, Page, ParsedPage, PdfInput,
+    SecurityInfo as LiteSecurityInfo, StructuredTable,
+};
 use pdfium::Library;
 
 /// Result of parsing a document.
@@ -30,6 +35,15 @@ pub struct ParseResult {
     /// `id` the markdown emitter referenced in `![](image_{id}.png)`, so the
     /// caller can match them up without parsing markdown.
     pub images: Vec<ExtractedImage>,
+    /// Document-level metadata (title, author, dates, etc.).
+    pub metadata: DocumentMetadata,
+    /// AcroForm fields extracted from the document. Empty when the document
+    /// has no form or `extract_form_fields` is disabled.
+    pub form_fields: Vec<FormField>,
+    /// Structured tables extracted from the document with typed rows and headers.
+    pub structured_tables: Vec<StructuredTable>,
+    /// Document encryption and permission information.
+    pub security: LiteSecurityInfo,
 }
 
 /// Result of rendering a single page screenshot.
@@ -105,6 +119,75 @@ impl LiteParse {
 
         let t0 = web_time::Instant::now();
 
+        // Non-PDF routing: try extractous (via registry) before falling back
+        // to LibreOffice/ImageMagick conversion.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let is_pdf_input = match &input {
+                PdfInput::Path(p) => crate::conversion::is_pdf(p),
+                PdfInput::Bytes(b) => {
+                    let first_bytes = &b[..b.len().min(8)];
+                    first_bytes.starts_with(b"%PDF")
+                }
+            };
+
+            if !is_pdf_input {
+                let content: Vec<u8> = match &input {
+                    PdfInput::Path(p) => std::fs::read(p)?,
+                    PdfInput::Bytes(b) => b.clone(),
+                };
+                let extension = match &input {
+                    PdfInput::Path(p) => {
+                        std::path::Path::new(p).extension().and_then(|e| e.to_str())
+                    }
+                    PdfInput::Bytes(_) => None,
+                };
+                let mime = crate::extractors::detect_mime_type(&content, extension);
+
+                match self.config.non_pdf_mode {
+                    NonPdfMode::Auto | NonPdfMode::Extractous => {
+                        if let Some(mime_str) = mime.as_deref() {
+                            let registry = build_default_registry();
+                            if registry.supports(mime_str) {
+                                match extract_with_registry(&registry, &content, extension) {
+                                    Ok(extraction) => {
+                                        log(&format!(
+                                            "[liteparse] extracted via '{}' (MIME: {})",
+                                            extraction.source_extractor, extraction.mime_type
+                                        ));
+                                        let total = t0.elapsed().as_secs_f64() * 1000.0;
+                                        log(&format!("[liteparse] total: {:.1}ms", total));
+                                        return Ok(ParseResult {
+                                            pages: vec![],
+                                            text: extraction.text,
+                                            outline: vec![],
+                                            images: vec![],
+                                            metadata: extraction.metadata.unwrap_or_default(),
+                                            form_fields: vec![],
+                                            structured_tables: extraction.tables,
+                                            security: LiteSecurityInfo::default(),
+                                        });
+                                    }
+                                    Err(e)
+                                        if self.config.non_pdf_mode == NonPdfMode::Extractous =>
+                                    {
+                                        return Err(e);
+                                    }
+                                    Err(e) => {
+                                        log(&format!(
+                                            "[liteparse] extractous failed, falling back to conversion: {}",
+                                            e
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    NonPdfMode::ConvertToPdf => {}
+                }
+            }
+        }
+
         #[cfg(not(target_arch = "wasm32"))]
         let (validated_input, _guard) =
             conversion::resolve_pdf_input(input, self.config.password.as_deref(), false).await?;
@@ -128,10 +211,21 @@ impl LiteParse {
         // concurrently with other `LiteParse` calls.
         let password = self.config.password.as_deref();
         let render_images = matches!(self.config.image_mode, crate::config::ImageMode::Embed);
-        let (pages, ocr_rendered, outline, images) = {
+        let (pages, ocr_rendered, outline, images, metadata, form_fields, security) = {
             let lib = Library::init();
             let document = extract::load_document_from_input(&lib, &validated_input, password)?;
             let outline = extract::extract_outline(&document);
+            let metadata = extract::extract_document_metadata(&document);
+            let form_fields = if self.config.extract_form_fields {
+                extract::extract_form_fields(&document)
+            } else {
+                Vec::new()
+            };
+            let security = if self.config.extract_security_info {
+                extract::extract_security_info(&document)
+            } else {
+                LiteSecurityInfo::default()
+            };
             let (pages, images) = extract::extract_pages_and_images(
                 &document,
                 target_pages.as_deref(),
@@ -161,7 +255,15 @@ impl LiteParse {
                 Vec::new()
             };
             // `lib` is dropped here, releasing the PDFium lock.
-            (pages, rendered, outline, images)
+            (
+                pages,
+                rendered,
+                outline,
+                images,
+                metadata,
+                form_fields,
+                security,
+            )
         };
         let mut pages = pages;
         let t1 = web_time::Instant::now();
@@ -224,6 +326,9 @@ impl LiteParse {
             t2.duration_since(t_ocr).as_secs_f64() * 1000.0
         ));
 
+        // Extract structured tables from parsed pages
+        let structured_tables = extract_structured_tables(&parsed_pages);
+
         let full_text = if self.config.output_format == crate::config::OutputFormat::Markdown {
             let md = markdown::format_markdown(&parsed_pages, &outline, self.config.image_mode);
             let t3 = web_time::Instant::now();
@@ -248,6 +353,10 @@ impl LiteParse {
             text: full_text,
             outline,
             images,
+            metadata,
+            form_fields,
+            structured_tables,
+            security,
         })
     }
 
@@ -261,6 +370,8 @@ impl LiteParse {
     /// own font-recovery pipeline) owns text extraction.
     pub fn parse_from_pages(&self, pages: Vec<Page>, outline: Vec<OutlineTarget>) -> ParseResult {
         let parsed_pages = projection::project_pages_to_grid(pages);
+
+        let structured_tables = extract_structured_tables(&parsed_pages);
 
         let full_text = if self.config.output_format == crate::config::OutputFormat::Markdown {
             markdown::format_markdown(&parsed_pages, &outline, self.config.image_mode)
@@ -277,6 +388,10 @@ impl LiteParse {
             text: full_text,
             outline,
             images: Vec::new(),
+            metadata: DocumentMetadata::default(),
+            form_fields: Vec::new(),
+            structured_tables,
+            security: LiteSecurityInfo::default(),
         }
     }
 
@@ -353,5 +468,36 @@ mod tests {
         let lp = LiteParse::new(cfg);
         assert!(!lp.config().ocr_enabled);
         assert_eq!(lp.config().max_pages, 7);
+    }
+
+    #[test]
+    fn parse_result_includes_metadata() {
+        let result = ParseResult {
+            pages: vec![],
+            text: String::new(),
+            outline: vec![],
+            images: vec![],
+            metadata: DocumentMetadata::default(),
+            form_fields: vec![],
+            structured_tables: vec![],
+            security: LiteSecurityInfo::default(),
+        };
+        assert!(result.metadata.title.is_none());
+        assert!(result.metadata.author.is_none());
+    }
+
+    #[test]
+    fn parse_result_includes_structured_tables() {
+        let result = ParseResult {
+            pages: vec![],
+            text: String::new(),
+            outline: vec![],
+            images: vec![],
+            metadata: DocumentMetadata::default(),
+            form_fields: vec![],
+            structured_tables: vec![],
+            security: LiteSecurityInfo::default(),
+        };
+        assert!(result.structured_tables.is_empty());
     }
 }

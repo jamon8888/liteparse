@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 #[doc(hidden)]
@@ -8,6 +8,130 @@ pub enum PdfInput {
     Path(String),
     /// Raw PDF bytes (e.g. from a network response or in-memory buffer).
     Bytes(Vec<u8>),
+}
+
+/// Document-level metadata (title, author, dates, etc.).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocumentMetadata {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keywords: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub producer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creation_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_date: Option<String>,
+}
+
+/// An AcroForm field extracted from the PDF document.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FormField {
+    pub name: String,
+    pub field_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_checked: Option<bool>,
+}
+
+/// A structured table extracted from the document with typed rows and header.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StructuredTable {
+    pub page: usize,
+    pub header: Option<Vec<String>>,
+    pub rows: Vec<Vec<String>>,
+    pub column_count: usize,
+}
+
+/// Table detection strategy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TableDetectionMode {
+    /// Only geometric/positional algorithm (current behavior).
+    Geometric,
+    /// Use struct tree hints (Table/TH/TD tags) when available.
+    StructTree,
+    /// Best effort: struct tree first, fall back to geometric.
+    Auto,
+}
+
+/// Result from a document extractor. Unified output format regardless of
+/// which extractor produced it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExtractionResult {
+    /// Extracted text content.
+    pub text: String,
+    /// MIME type of the source document.
+    pub mime_type: String,
+    /// Which extractor produced this result.
+    pub source_extractor: String,
+    /// Document metadata (title, author, etc.) when available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<DocumentMetadata>,
+    /// Structured tables extracted from the document.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<StructuredTable>,
+}
+
+/// Document encryption and permission information.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SecurityInfo {
+    pub is_encrypted: bool,
+    pub encryption_algorithm: Option<String>,
+    pub permissions: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_print: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_modify: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_copy: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_annotate: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_fill_forms: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_accessibility: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_assemble: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_print_high_quality: Option<bool>,
+}
+
+impl SecurityInfo {
+    pub fn from_pdfium(pdfium: pdfium::SecurityInfo) -> Self {
+        let permissions = pdfium.permissions;
+        let can_print = permissions & (1 << 3) != 0;
+        let can_modify = permissions & (1 << 4) != 0;
+        let can_copy = permissions & (1 << 5) != 0;
+        let can_annotate = permissions & (1 << 6) != 0;
+        let can_fill_forms = permissions & (1 << 9) != 0;
+        let can_accessibility = permissions & (1 << 10) != 0;
+        let can_assemble = permissions & (1 << 11) != 0;
+        let can_print_high_quality = permissions & (1 << 12) != 0;
+
+        Self {
+            is_encrypted: pdfium.is_encrypted,
+            encryption_algorithm: pdfium.encryption_algorithm,
+            permissions,
+            can_print: Some(can_print),
+            can_modify: Some(can_modify),
+            can_copy: Some(can_copy),
+            can_annotate: Some(can_annotate),
+            can_fill_forms: Some(can_fill_forms),
+            can_accessibility: Some(can_accessibility),
+            can_assemble: Some(can_assemble),
+            can_print_high_quality: Some(can_print_high_quality),
+        }
+    }
 }
 
 /// Represents a single text item extracted from a PDF page,
