@@ -1,8 +1,9 @@
-use crate::config::{LiteParseConfig, parse_target_pages};
+use crate::config::{LiteParseConfig, NonPdfMode, parse_target_pages};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::conversion;
 use crate::error::LiteParseError;
 use crate::extract;
+use crate::extractors::{build_default_registry, extract_with_registry};
 use crate::markdown_layout::extract_structured_tables;
 use crate::ocr::OcrEngine;
 #[cfg(not(target_arch = "wasm32"))]
@@ -117,6 +118,75 @@ impl LiteParse {
         };
 
         let t0 = web_time::Instant::now();
+
+        // Non-PDF routing: try extractous (via registry) before falling back
+        // to LibreOffice/ImageMagick conversion.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let is_pdf_input = match &input {
+                PdfInput::Path(p) => crate::conversion::is_pdf(p),
+                PdfInput::Bytes(b) => {
+                    let first_bytes = &b[..b.len().min(8)];
+                    first_bytes.starts_with(b"%PDF")
+                }
+            };
+
+            if !is_pdf_input {
+                let content: Vec<u8> = match &input {
+                    PdfInput::Path(p) => std::fs::read(p)?,
+                    PdfInput::Bytes(b) => b.clone(),
+                };
+                let extension = match &input {
+                    PdfInput::Path(p) => {
+                        std::path::Path::new(p).extension().and_then(|e| e.to_str())
+                    }
+                    PdfInput::Bytes(_) => None,
+                };
+                let mime = crate::extractors::detect_mime_type(&content, extension);
+
+                match self.config.non_pdf_mode {
+                    NonPdfMode::Auto | NonPdfMode::Extractous => {
+                        if let Some(mime_str) = mime.as_deref() {
+                            let registry = build_default_registry();
+                            if registry.supports(mime_str) {
+                                match extract_with_registry(&registry, &content, extension) {
+                                    Ok(extraction) => {
+                                        log(&format!(
+                                            "[liteparse] extracted via '{}' (MIME: {})",
+                                            extraction.source_extractor, extraction.mime_type
+                                        ));
+                                        let total = t0.elapsed().as_secs_f64() * 1000.0;
+                                        log(&format!("[liteparse] total: {:.1}ms", total));
+                                        return Ok(ParseResult {
+                                            pages: vec![],
+                                            text: extraction.text,
+                                            outline: vec![],
+                                            images: vec![],
+                                            metadata: extraction.metadata.unwrap_or_default(),
+                                            form_fields: vec![],
+                                            structured_tables: extraction.tables,
+                                            security: LiteSecurityInfo::default(),
+                                        });
+                                    }
+                                    Err(e)
+                                        if self.config.non_pdf_mode == NonPdfMode::Extractous =>
+                                    {
+                                        return Err(e);
+                                    }
+                                    Err(e) => {
+                                        log(&format!(
+                                            "[liteparse] extractous failed, falling back to conversion: {}",
+                                            e
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    NonPdfMode::ConvertToPdf => {}
+                }
+            }
+        }
 
         #[cfg(not(target_arch = "wasm32"))]
         let (validated_input, _guard) =

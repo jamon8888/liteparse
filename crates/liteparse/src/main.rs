@@ -1,5 +1,5 @@
 use clap::{Args, Parser, Subcommand};
-use liteparse::config::{LiteParseConfig, OutputFormat};
+use liteparse::config::{LiteParseConfig, NonPdfMode, OutputFormat};
 use liteparse::conversion;
 use liteparse::extract;
 use liteparse::output::{json, text};
@@ -116,6 +116,10 @@ struct ParseCommand {
     /// parity, where ground truth uses no link syntax).
     #[arg(long)]
     no_links: bool,
+
+    /// How to handle non-PDF documents: auto, extractous, or convert-to-pdf.
+    #[arg(long, default_value = "auto")]
+    non_pdf_mode: String,
 }
 
 #[derive(Args, Debug)]
@@ -241,6 +245,18 @@ fn parse_header(s: &str) -> Result<(String, String), String> {
     Ok((name.to_string(), value.trim().to_string()))
 }
 
+fn parse_non_pdf_mode(s: &str) -> Result<NonPdfMode, String> {
+    match s.to_lowercase().as_str() {
+        "auto" => Ok(NonPdfMode::Auto),
+        "extractous" => Ok(NonPdfMode::Extractous),
+        "convert-to-pdf" | "convert" => Ok(NonPdfMode::ConvertToPdf),
+        _ => Err(format!(
+            "unknown non-pdf-mode '{}', expected 'auto', 'extractous', or 'convert-to-pdf'",
+            s
+        )),
+    }
+}
+
 fn parse_image_mode(s: &str) -> Result<liteparse::config::ImageMode, String> {
     use liteparse::config::ImageMode;
     match s.to_lowercase().as_str() {
@@ -280,6 +296,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 extract_links: !cmd.no_links,
                 ..Default::default()
             };
+            config.non_pdf_mode = parse_non_pdf_mode(&cmd.non_pdf_mode)?;
             if let Some(n) = cmd.num_workers {
                 config.num_workers = n;
             }

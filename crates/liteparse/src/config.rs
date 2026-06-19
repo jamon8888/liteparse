@@ -44,6 +44,8 @@ pub struct LiteParseConfig {
     pub table_detection_mode: crate::types::TableDetectionMode,
     /// Extract encryption and permission information from the document. Default on.
     pub extract_security_info: bool,
+    /// How to handle non-PDF documents. Default: Auto.
+    pub non_pdf_mode: NonPdfMode,
 }
 
 /// Image handling for the markdown emitter.
@@ -63,6 +65,23 @@ pub enum ImageMode {
     Off,
     Placeholder,
     Embed,
+}
+
+/// How to handle non-PDF documents.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum NonPdfMode {
+    /// Try extractous first, fallback to LibreOffice conversion.
+    Auto,
+    /// Use extractous only (fails if feature disabled or MIME unsupported).
+    Extractous,
+    /// Use LibreOffice/ImageMagick conversion (requires system tools).
+    ConvertToPdf,
+}
+
+impl Default for NonPdfMode {
+    fn default() -> Self {
+        Self::Auto
+    }
 }
 
 /// Supported output formats.
@@ -95,6 +114,7 @@ impl Default for LiteParseConfig {
             extract_form_fields: true,
             table_detection_mode: crate::types::TableDetectionMode::Auto,
             extract_security_info: true,
+            non_pdf_mode: NonPdfMode::default(),
         }
     }
 }

@@ -108,6 +108,46 @@ impl ExtractorRegistry {
     }
 }
 
+/// Build the default extractor registry with all available extractors.
+pub fn build_default_registry() -> ExtractorRegistry {
+    let mut registry = ExtractorRegistry::new();
+    registry.register(PdfiumExtractor::new());
+    #[cfg(feature = "extractous-native")]
+    {
+        registry.register(crate::extractors::ExtractousExtractor::into_arc());
+    }
+    registry
+}
+
+/// Detect MIME type from bytes and extract using the registry.
+pub fn extract_with_registry(
+    registry: &ExtractorRegistry,
+    content: &[u8],
+    extension: Option<&str>,
+) -> Result<ExtractionResult, LiteParseError> {
+    let mime = detect_mime_type(content, extension).ok_or_else(|| {
+        LiteParseError::UnsupportedMime(extension.unwrap_or("unknown").to_string())
+    })?;
+
+    let candidates = registry.resolve(&mime);
+    if candidates.is_empty() {
+        return Err(LiteParseError::UnsupportedMime(mime));
+    }
+
+    let mut last_err = None;
+    for extractor in &candidates {
+        match extractor.extract(content, &mime) {
+            Ok(result) => return Ok(result),
+            Err(e) => {
+                eprintln!("[liteparse] extractor '{}' failed: {}", extractor.name(), e);
+                last_err = Some(e);
+            }
+        }
+    }
+
+    Err(last_err.unwrap_or_else(|| LiteParseError::UnsupportedMime(mime)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
