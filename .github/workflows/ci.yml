@@ -101,6 +101,24 @@ jobs:
           echo "OCR output size: $size bytes"
           test "$size" -gt 200
 
+  test-extractous:
+    name: Test (extractous)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install GraalVM
+        run: |
+          curl -fsSL "https://download.oracle.com/graalvm/22/latest/graalvm-jdk-22_linux-x64_bin.tar.gz" | tar xz
+          echo "GRAALVM_HOME=$PWD/graalvm-jdk-22" >> $GITHUB_ENV
+          echo "$PWD/graalvm-jdk-22/bin" >> $GITHUB_PATH
+      - name: Run tests (extractous feature)
+        run: cargo test --package liteparse --features extractous-native
+        env:
+          SKIP_INTEGRATION_TESTS: "yes"
+
   # Test that docker builds
   build-docker-image:
     runs-on: ubuntu-latest
